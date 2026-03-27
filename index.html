@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aero Studio — The Virtual Air Painter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #566ca5;
+      --bg-elevated: rgba(18, 18, 22, 0.72);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: rgba(255, 255, 255, 0.92);
+      --text-muted: rgba(255, 255, 255, 0.52);
+      --text-dim: rgba(255, 255, 255, 0.36);
+      --accent: #2dd4bf;
+      --accent-dim: rgba(45, 212, 191, 0.15);
+      --radius-lg: 20px;
+      --radius-md: 12px;
+      --shadow-lg: 0 24px 80px rgba(0, 0, 0, 0.55);
+      --shadow-sm: 0 4px 24px rgba(0, 0, 0, 0.35);
+      --font: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg-deep);
+      font-family: var(--font);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 100% 80% at 50% -20%, rgba(45, 212, 191, 0.08), transparent 50%),
+        radial-gradient(ellipse 60% 50% at 100% 50%, rgba(99, 102, 241, 0.06), transparent 45%),
+        radial-gradient(ellipse 50% 40% at 0% 80%, rgba(244, 63, 94, 0.05), transparent 45%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Camera preview */
+    #video {
+      position: fixed;
+      top: 88px;
+      right: 24px;
+      width: min(280px, 32vw);
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      transform: scaleX(-1);
+      z-index: 8;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+
+    #paintCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    #eraseBtn {
+      position: fixed;
+      top: 88px;
+      right: calc(min(280px, 32vw) + 40px);
+      z-index: 11;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 120, 120, 0.35);
+      background: rgba(120, 20, 20, 0.65);
+      color: #ffdede;
+      font-family: var(--font);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.2s ease, back ground 0.2s ease;
+    }
+
+    #eraseBtn:hover {
+      transform: translateY(-1px);
+      background: rgba(145, 24, 24, 0.8);
+    }
+
+    #eraseBtn.active {
+      background: rgba(190, 30, 30, 0.92);
+      border-color: rgba(255, 150, 150, 0.75);
+      box-shadow: 0 0 20px rgba(255, 80, 80, 0.35);
+    }
+
+    .panel {
+      background: var(--bg-elevated);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Top bar */
+    #topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10, 10, 12, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    #topbar.hidden { display: none; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #6366f1);
+      display: grid;
+      place-items: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #0a0a0c;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-dim);
+      border: 1px solid rgba(45, 212, 191, 0.25);
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* Status card */
+    #header {
+      position: fixed;
+      top: 88px;
+      left: 24px;
+      z-index: 10;
+      width: min(320px, calc(100vw - 48px));
+      padding: 20px 22px;
+    }
+
+    #header .panel-title {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin: 0 0 16px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+
+    .status-row:last-of-type { border-bottom: none; }
+
+    .status-label {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .status-value {
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    .status-value.accent { color: var(--accent); }
+
+    #active-color-display {
+      height: 6px;
+      width: 100%;
+      margin-top: 18px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 20px rgba(45, 212, 191, 0.35);
+      transition: back ground 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    /* Shortcuts */
+    #legend {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      z-index: 10;
+      width: min(360px, calc(100vw - 48px));
+      padding: 18px 22px;
+    }
+
+    #legend .panel-title {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin: 0 0 14px;
+    }
+
+    .shortcut {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 8px 0;
+      font-size: 0.8125rem;
+      line-height: 1.45;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .shortcut:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .shortcut kbd {
+      flex-shrink: 0;
+      min-width: 72px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+
+    /* Welcome overlay */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(5, 5, 8, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .welcome-card {
+      width: min(440px, 100%);
+      padding: 40px 36px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-lg);
+      text-align: center;
+    }
+
+    .welcome-card .brand-mark {
+      margin: 0 auto 20px;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      font-size: 0.75rem;
+    }
+
+    .welcome-card h1 {
+      margin: 0 0 10px;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .welcome-card p {
+      margin: 0 0 28px;
+      font-size: 0.9375rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+
+    #startBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 14px 24px;
+      font-family: var(--font);
+      font-size: 0.875rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #0a0a0c;
+      background: linear-gradient(135deg, #5eead4, #6a72e7);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 8px 32px rgba(45, 212, 191, 0.25);
+    }
+
+    #startBtn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 40px rgba(45, 212, 191, 0.35);
+    }
+
+    #startBtn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .welcome-footnote {
+      margin-top: 20px;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (prefers-reduced-motion: reduce) {
+      #startBtn { transition: none; }
+      #startBtn:hover { transform: none; }
+    }
+
+    @media (max-width: 640px) {
+      #video {
+        top: 72px;
+        right: 16px;
+        width: 120px;
+      }
+      #eraseBtn {
+        top: 72px;
+        right: 148px;
+        font-size: 0.65rem;
+        padding: 8px 10px;
+      }
+      #header { top: 72px; left: 16px; }
+      #legend { left: 16px; bottom: 16px; width: calc(100% - 32px); }
+      #topbar { padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="overlay">
+    <div class="welcome-card">
+      <div class="brand-mark">AS</div>
+      <h1>Aero Studio</h1>
+      <p>Gesture-controlled drawing with your webcam. Grant camera access when prompted to begin.</p>
+      <button type="button" id="startBtn">Start session</button>
+      <p class="welcome-footnote">Processing runs locally in your browser. Close the tab to stop the camera.</p>
+    </div>
+  </div>
+
+  <header id="topbar" class="hidden" aria-label="App header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">AS</div>
+      <div class="brand-text">
+        <span class="brand-title">Aero Studio</span>
+        <span class="brand-sub">Virtual air painter</span>
+      </div>
+    </div>
+    <div class="status-pill" id="system-pill"><span>Online</span></div>
+  </header>
+
+  <div id="header" class="panel hidden" role="region" aria-label="Hand status">
+    <p class="panel-title">Session</p>
+    <div class="status-row">
+      <span class="status-label">Left hand</span>
+      <span id="lh-stat" class="status-value accent">Idle</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Right hand</span>
+      <span id="rh-stat" class="status-value accent">Idle</span>
+    </div>
+    <div id="active-color-display" aria-hidden="true"></div>
+  </div>
+
+  <div id="legend" class="panel hidden" role="region" aria-label="Shortcuts">
+    <p class="panel-title">Controls</p>
+    <div class="shortcut">
+      <kbd>Left</kbd>
+      <span>Raise 1–5 fingers to pick palette colors</span>
+    </div>
+    <div class="shortcut">
+      <kbd>Right</kbd>
+      <span>Index finger draws; pinch = lift pen</span>
+    </div>
+    <div class="shortcut">
+      <kbd>Erase</kbd>
+      <span>Hover your index fingertip over the Erase button</span>
+    </div>
+  </div>
+
+  <button id="eraseBtn" class="hidden" type="button">Erase canvas</button>
+
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="paintCanvas"></canvas>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('paintCanvas');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const overlay = document.getElementById('overlay');
+    const panels = document.querySelectorAll('.panel');
+    const topbar = document.getElementById('topbar');
+    const colorDisplay = document.getElementById('active-color-display');
+    const eraseBtn = document.getElementById('eraseBtn');
+
+    let currentColor = '#2dd4bf';
+    let lastDrawPoint = null;
+    let eraseHoverActive = false;
+
+    const colors = {
+      1: '#00f2ff',
+      2: '#ff0055',
+      3: '#39ff14',
+      4: '#ffff00',
+      5: '#ffffff'
+    };
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      canvas.style.width = window.innerWidth + 'px';
+      canvas.style.height = window.innerHeight + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`
+    });
+
+    hands.setOptions({
+      selfieMode: true,
+      maxNumHands: 2,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.65
+    });
+
+    hands.onResults((results) => {
+      let rightHandPresent = false;
+      let leftHandPresent = false;
+
+      if (results.multiHandLandmarks && results.multiHandedness) {
+        results.multiHandLandmarks.forEach((landmarks, index) => {
+          const label = results.multiHandedness[index].label;
+
+          if (label === "Left") {
+            leftHandPresent = true;
+            handleLeftHand(landmarks);
+          } else {
+            rightHandPresent = true;
+            handleRightHand(landmarks);
+          }
+        });
+      }
+
+      if (!leftHandPresent) document.getElementById('lh-stat').innerText = "Idle";
+      if (!rightHandPresent) {
+        document.getElementById('rh-stat').innerText = "Idle";
+        lastDrawPoint = null;
+        eraseHoverActive = false;
+        eraseBtn.classList.remove('active');
+      }
+    });
+
+    function handleLeftHand(landmarks) {
+      const fingerTips = [8, 12, 16, 20];
+      let upCount = 0;
+      fingerTips.forEach(tip => { if (landmarks[tip].y < landmarks[tip - 2].y) upCount++; });
+      if (landmarks[4].x > landmarks[3].x) upCount++;
+
+      if (upCount > 0 && colors[upCount]) {
+        currentColor = colors[upCount];
+        colorDisplay.style.background = currentColor;
+        colorDisplay.style.boxShadow = `0 0 20px ${currentColor}55`;
+        document.getElementById('lh-stat').innerText = "Color " + upCount;
+      }
+    }
+
+    function handleRightHand(landmarks) {
+      const indexTip = landmarks[8];
+      const thumbTip = landmarks[4];
+      const pinchDistance = Math.hypot(indexTip.x - thumbTip.x, indexTip.y - thumbTip.y);
+      const isPinching = pinchDistance < 0.06;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const x = indexTip.x * w;
+      const y = indexTip.y * h;
+
+      const eraseRect = eraseBtn.getBoundingClientRect();
+      const hoveringErase =
+        x >= eraseRect.left &&
+        x <= eraseRect.right &&
+        y >= eraseRect.top &&
+        y <= eraseRect.bottom;
+
+      eraseBtn.classList.toggle('active', hoveringErase);
+
+      if (hoveringErase && !eraseHoverActive) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        lastDrawPoint = null;
+        eraseHoverActive = true;
+        document.getElementById('rh-stat').innerText = "Canvas cleared";
+        return;
+      }
+
+      if (!hoveringErase) eraseHoverActive = false;
+
+      if (isPinching) {
+        lastDrawPoint = null;
+        document.getElementById('rh-stat').innerText = "Pen up";
+        return;
+      }
+
+      document.getElementById('rh-stat').innerText = "Drawing";
+      draw(x, y);
+    }
+
+    function draw(x, y) {
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = currentColor;
+      if (!lastDrawPoint) {
+        lastDrawPoint = { x, y };
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(lastDrawPoint.x, lastDrawPoint.y);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      lastDrawPoint = { x, y };
+    }
+
+    async function processVideo() {
+      if (!video.paused && !video.ended) await hands.send({ image: video });
+      requestAnimationFrame(processVideo);
+    }
+
+    startBtn.addEventListener('click', async () => {
+      overlay.classList.add('hidden');
+      topbar.classList.remove('hidden');
+      panels.forEach(p => p.classList.remove('hidden'));
+      eraseBtn.classList.remove('hidden');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+      video.srcObject = stream;
+      video.play();
+      resize();
+      processVideo();
+    });
+
+    eraseBtn.addEventListener('click', () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      lastDrawPoint = null;
+      document.getElementById('rh-stat').innerText = "Canvas cleared";
+    });
+  </script>
+</body>
+</html>
